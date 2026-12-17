@@ -34,3 +34,10 @@ export interface WeeklyWorkHours {
   saturday: number;
   sunday: number;
 }
+
+export interface CustomHoliday {
+  id: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  recurring?: boolean;
+}

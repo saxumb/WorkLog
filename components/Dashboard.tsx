@@ -1,17 +1,18 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Activity, Project, WeeklyWorkHours, PredefinedActivity } from '../types';
+import { Activity, Project, WeeklyWorkHours, PredefinedActivity, CustomHoliday } from '../types';
 import { Zap, Pencil, Trash2, Clock, History, ClipboardList, Target, Printer, Plus, ChevronDown, ChevronUp, Filter, Search, X, FileSpreadsheet, Heart, ExternalLink } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { toLocalDateString, isHoliday } from '../services/utils';
+import { toLocalDateString, fromLocalDateString, isHoliday } from '../services/utils';
 
 interface DashboardProps {
   activities: Activity[];
   projects: Project[];
   predefinedActivities: PredefinedActivity[];
   weeklyWorkHours: WeeklyWorkHours;
+  customHolidays: CustomHoliday[];
   companyLogo: string | null;
   companyHeader: string;
   onDeleteActivity: (id: string) => void;
@@ -23,7 +24,7 @@ interface DashboardProps {
 type RangePreset = 'today' | 'week' | '30days' | 'month' | 'prevMonth' | 'custom';
 
 const Dashboard: React.FC<DashboardProps> = ({ 
-  activities, projects, predefinedActivities, weeklyWorkHours, companyLogo, companyHeader,
+  activities, projects, predefinedActivities, weeklyWorkHours, customHolidays, companyLogo, companyHeader,
   onDeleteActivity, onEditActivity, onAddActivity, onNavigateToEntry 
 }) => {
   const [preset, setPreset] = useState<RangePreset>('month');
@@ -61,8 +62,8 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const filteredActivities = useMemo(() => {
     let list = activities.filter(a => a.endTime);
-    if (startDate) { const start = new Date(startDate); start.setHours(0, 0, 0, 0); list = list.filter(a => new Date(a.startTime) >= start); }
-    if (endDate) { const end = new Date(endDate); end.setHours(23, 59, 59, 999); list = list.filter(a => new Date(a.startTime) <= end); }
+    if (startDate) { const start = fromLocalDateString(startDate); start.setHours(0, 0, 0, 0); list = list.filter(a => new Date(a.startTime) >= start); }
+    if (endDate) { const end = fromLocalDateString(endDate); end.setHours(23, 59, 59, 999); list = list.filter(a => new Date(a.startTime) <= end); }
     if (selectedProjectId !== 'all') {
       list = list.filter(a => a.projectId === selectedProjectId);
     }
@@ -81,9 +82,9 @@ const Dashboard: React.FC<DashboardProps> = ({
       groups[dateKey].push(activity);
     });
     return Object.keys(groups).sort((a, b) => b.localeCompare(a)).map(date => {
-      const d = new Date(date);
+      const d = fromLocalDateString(date);
       const dayName = d.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours;
-      const isDayHoliday = isHoliday(d);
+      const isDayHoliday = isHoliday(d, customHolidays);
       const requiredHours = isDayHoliday ? 0 : weeklyWorkHours[dayName];
       const totalSeconds = groups[date].reduce((acc, curr) => acc + curr.durationSeconds, 0);
       const workSeconds = groups[date].filter(a => a.type !== 'vacation' && a.type !== 'sick').reduce((acc, curr) => acc + curr.durationSeconds, 0);
@@ -105,7 +106,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         sickHours
       };
     });
-  }, [filteredActivities, weeklyWorkHours, selectedProjectId, selectedActivityCode]);
+  }, [filteredActivities, weeklyWorkHours, customHolidays, selectedProjectId, selectedActivityCode]);
 
   const stats = useMemo(() => {
     const isFiltered = selectedProjectId !== 'all' || selectedActivityCode !== 'all';
@@ -127,14 +128,14 @@ const Dashboard: React.FC<DashboardProps> = ({
     let totalSickHours = 0;
 
     if (startDate && endDate && !isFiltered) {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
+      const start = fromLocalDateString(startDate);
+      const end = fromLocalDateString(endDate);
       const current = new Date(start);
       
       while (current <= end) {
         const dateStr = toLocalDateString(current);
         const dayName = current.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours;
-        const isDayHoliday = isHoliday(current);
+        const isDayHoliday = isHoliday(current, customHolidays);
         const limit = isDayHoliday ? 0 : weeklyWorkHours[dayName];
         const data = dayMap.get(dateStr) || { hours: 0, vacation: 0, sick: 0 };
         const hasActivity = data.hours > 0 || data.vacation > 0 || data.sick > 0;
@@ -166,20 +167,20 @@ const Dashboard: React.FC<DashboardProps> = ({
       totalSickHours,
       projectsCount: uniqueProjectIds.size 
     };
-  }, [filteredActivities, weeklyWorkHours, selectedProjectId, selectedActivityCode]);
+  }, [filteredActivities, weeklyWorkHours, customHolidays, startDate, endDate, selectedProjectId, selectedActivityCode]);
 
   const missingDays = useMemo(() => {
     if (!startDate || !endDate || selectedProjectId !== 'all' || selectedActivityCode !== 'all') return [];
     
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = fromLocalDateString(startDate);
+    const end = fromLocalDateString(endDate);
     const days: string[] = [];
     const current = new Date(start);
     
     while (current <= end) {
       const dateStr = toLocalDateString(current);
       const dayName = current.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours;
-      const isDayHoliday = isHoliday(current);
+      const isDayHoliday = isHoliday(current, customHolidays);
       const required = isDayHoliday ? 0 : weeklyWorkHours[dayName];
       
       if (required > 0) {
@@ -191,12 +192,12 @@ const Dashboard: React.FC<DashboardProps> = ({
       current.setDate(current.getDate() + 1);
     }
     return days;
-  }, [startDate, endDate, activities, weeklyWorkHours, selectedProjectId, selectedActivityCode]);
+  }, [startDate, endDate, activities, weeklyWorkHours, customHolidays, selectedProjectId, selectedActivityCode]);
 
   const handleMarkDay = (date: string, type: 'vacation' | 'sick') => {
-    const d = new Date(date);
+    const d = fromLocalDateString(date);
     const dayName = d.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours;
-    const isDayHoliday = isHoliday(d);
+    const isDayHoliday = isHoliday(d, customHolidays);
     const hours = isDayHoliday ? 0 : weeklyWorkHours[dayName];
     
     onAddActivity(
@@ -589,7 +590,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                   <div key={date} className="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm flex flex-col gap-3">
                     <div className="flex justify-between items-start">
                       <span className="text-[11px] font-black text-slate-800 uppercase">{formatDateLabel(date)}</span>
-                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{weeklyWorkHours[new Date(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours]} ore previste</span>
+                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{weeklyWorkHours[fromLocalDateString(date).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase() as keyof WeeklyWorkHours]} ore previste</span>
                     </div>
                     <div className="flex gap-2">
                       <button 

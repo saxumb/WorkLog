@@ -1,4 +1,6 @@
 
+import { CustomHoliday } from '../types';
+
 /**
  * Formats a Date object to YYYY-MM-DD string in local time.
  */
@@ -34,9 +36,9 @@ const getEaster = (year: number): Date => {
 };
 
 /**
- * Checks if a date is an Italian national holiday.
+ * Checks if a date is an Italian national holiday or a user-defined custom holiday.
  */
-export const isHoliday = (date: Date): boolean => {
+export const isHoliday = (date: Date, customHolidays: CustomHoliday[] = []): boolean => {
   const day = date.getDate();
   const month = date.getMonth() + 1; // 1-indexed
   const year = date.getFullYear();
@@ -60,6 +62,19 @@ export const isHoliday = (date: Date): boolean => {
 
   if (date.getMonth() === easterMonday.getMonth() && date.getDate() === easterMonday.getDate()) {
     return true;
+  }
+
+  // Custom holidays
+  if (customHolidays.length > 0) {
+    const dateStr = toLocalDateString(date);
+    const isCustom = customHolidays.some(h => {
+      if (h.recurring) {
+        const [, hMonth, hDay] = h.date.split('-').map(Number);
+        return hMonth === month && hDay === day;
+      }
+      return h.date === dateStr;
+    });
+    if (isCustom) return true;
   }
 
   return false;

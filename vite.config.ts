@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => {
         tailwindcss(),
         VitePWA({
           registerType: 'autoUpdate',
+          workbox: {
+            maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+          },
           includeAssets: ['icon-192x192.png', 'icon-512x512.png'],
           manifest: {
             name: 'WorkLog',

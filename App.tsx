@@ -7,7 +7,7 @@ import ProjectManager from './components/ProjectManager';
 import SettingsManager from './components/SettingsManager';
 import EditActivityModal from './components/EditActivityModal';
 import ConfirmModal from './components/ConfirmModal';
-import { Activity, Project, View, PredefinedActivity, WeeklyWorkHours } from './types';
+import { Activity, Project, View, PredefinedActivity, WeeklyWorkHours, CustomHoliday } from './types';
 import { NAV_ITEMS, COLORS } from './constants';
 import { toLocalDateString } from './services/utils';
 
@@ -72,6 +72,16 @@ const App: React.FC = () => {
   });
   const [companyLogo, setCompanyLogo] = useState<string | null>(() => localStorage.getItem('wl_company_logo'));
   const [companyHeader, setCompanyHeader] = useState<string>(() => localStorage.getItem('wl_company_header') || '');
+  const [customHolidays, setCustomHolidays] = useState<CustomHoliday[]>(() => {
+    try {
+      const saved = localStorage.getItem('wl_custom_holidays');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error("Error parsing custom holidays:", e);
+      return [];
+    }
+  });
 
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -99,6 +109,9 @@ const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('wl_company_header', companyHeader);
   }, [companyHeader]);
+  useEffect(() => {
+    localStorage.setItem('wl_custom_holidays', JSON.stringify(customHolidays));
+  }, [customHolidays]);
 
   // Actions
   const addProject = (p: Omit<Project, 'id'>) => {
@@ -133,6 +146,22 @@ const App: React.FC = () => {
       message: 'Sei sicuro di voler eliminare questa attività dal glossario? Non potrai più selezionarla rapidamente.',
       onConfirm: () => {
         setPredefinedActivities(prev => prev.filter(pa => pa.id !== id));
+        setConfirmConfig(prev => ({ ...prev, isOpen: false }));
+      }
+    });
+  };
+
+  const addCustomHoliday = (holiday: Omit<CustomHoliday, 'id'>) => {
+    setCustomHolidays(prev => [...prev, { ...holiday, id: Date.now().toString() }]);
+  };
+
+  const deleteCustomHoliday = (id: string) => {
+    setConfirmConfig({
+      isOpen: true,
+      title: 'Elimina Festività',
+      message: 'Sei sicuro di voler eliminare questa festività personalizzata? Il giorno tornerà ad essere conteggiato come lavorativo secondo le ore settimanali.',
+      onConfirm: () => {
+        setCustomHolidays(prev => prev.filter(h => h.id !== id));
         setConfirmConfig(prev => ({ ...prev, isOpen: false }));
       }
     });
@@ -181,6 +210,7 @@ const App: React.FC = () => {
       if (data.activities) localStorage.setItem('wl_activities', JSON.stringify(data.activities));
       if (data.predefined) localStorage.setItem('wl_predefined', JSON.stringify(data.predefined));
       if (data.weeklyHours) localStorage.setItem('wl_weekly_hours', JSON.stringify(data.weeklyHours));
+      if (data.customHolidays) localStorage.setItem('wl_custom_holidays', JSON.stringify(data.customHolidays));
       window.location.reload();
     };
 
@@ -221,6 +251,7 @@ const App: React.FC = () => {
             projects={projects} 
             predefinedActivities={predefinedActivities} 
             weeklyWorkHours={weeklyWorkHours} 
+            customHolidays={customHolidays}
             companyLogo={companyLogo} 
             companyHeader={companyHeader}
             onDeleteActivity={deleteActivity} 
@@ -233,18 +264,21 @@ const App: React.FC = () => {
         {view === 'options' && (
           <SettingsManager 
             weeklyWorkHours={weeklyWorkHours} 
+            customHolidays={customHolidays}
             predefinedActivities={predefinedActivities} 
             projects={projects} 
             activities={activities} 
             companyLogo={companyLogo}
             companyHeader={companyHeader}
             onUpdateWeeklyHours={setWeeklyWorkHours} 
+            onAddHoliday={addCustomHoliday}
+            onDeleteHoliday={deleteCustomHoliday}
             onUpdateLogo={setCompanyLogo}
             onUpdateHeader={setCompanyHeader}
             onAddPredefined={addPredefined} 
             onDeletePredefined={deletePredefined} 
             onImportFullData={importFullData} 
-            onManualExport={() => { const d = { projects, activities, predefined: predefinedActivities, weeklyHours: weeklyWorkHours }; const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'worklog_backup.json'; link.click(); }}
+            onManualExport={() => { const d = { projects, activities, predefined: predefinedActivities, weeklyHours: weeklyWorkHours, customHolidays }; const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'worklog_backup.json'; link.click(); }}
           />
         )}
       </div>

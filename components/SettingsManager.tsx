@@ -1,16 +1,19 @@
 
 import React, { useState, useRef, useMemo } from 'react';
-import { Clock, ListTodo, Plus, Trash2, Tag, Download, Upload, ShieldCheck, Save, ChevronDown, ChevronUp, Image as ImageIcon, X } from 'lucide-react';
-import { PredefinedActivity, Project, Activity, WeeklyWorkHours } from '../types';
+import { Clock, ListTodo, Plus, Trash2, Tag, Download, Upload, ShieldCheck, Save, ChevronDown, ChevronUp, Image as ImageIcon, X, Calendar, Repeat } from 'lucide-react';
+import { PredefinedActivity, Project, Activity, WeeklyWorkHours, CustomHoliday } from '../types';
 
 interface SettingsManagerProps {
   weeklyWorkHours: WeeklyWorkHours;
+  customHolidays: CustomHoliday[];
   predefinedActivities: PredefinedActivity[];
   projects: Project[];
   activities: Activity[];
   companyLogo: string | null;
   companyHeader: string;
   onUpdateWeeklyHours: (hours: WeeklyWorkHours) => void;
+  onAddHoliday: (holiday: Omit<CustomHoliday, 'id'>) => void;
+  onDeleteHoliday: (id: string) => void;
   onUpdateLogo: (logo: string | null) => void;
   onUpdateHeader: (header: string) => void;
   onAddPredefined: (pa: Omit<PredefinedActivity, 'id'>) => void;
@@ -30,12 +33,16 @@ const DAYS_OF_WEEK: { key: keyof WeeklyWorkHours; label: string }[] = [
 ];
 
 const SettingsManager: React.FC<SettingsManagerProps> = ({ 
-  weeklyWorkHours, predefinedActivities, projects, activities, companyLogo, companyHeader,
-  onUpdateWeeklyHours, onUpdateLogo, onUpdateHeader, onAddPredefined, onDeletePredefined, onImportFullData, onManualExport
+  weeklyWorkHours, customHolidays, predefinedActivities, projects, activities, companyLogo, companyHeader,
+  onUpdateWeeklyHours, onAddHoliday, onDeleteHoliday, onUpdateLogo, onUpdateHeader, onAddPredefined, onDeletePredefined, onImportFullData, onManualExport
 }) => {
   const [newCode, setNewCode] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [newHolidayDate, setNewHolidayDate] = useState('');
+  const [newHolidayName, setNewHolidayName] = useState('');
+  const [newHolidayRecurring, setNewHolidayRecurring] = useState(true);
   const [isWeeklyHoursOpen, setIsWeeklyHoursOpen] = useState(false);
+  const [isHolidaysOpen, setIsHolidaysOpen] = useState(false);
   const [isGlossaryOpen, setIsGlossaryOpen] = useState(false);
   const [isSecurityOpen, setIsSecurityOpen] = useState(false);
   const [isLogoOpen, setIsLogoOpen] = useState(false);
@@ -58,6 +65,27 @@ const SettingsManager: React.FC<SettingsManagerProps> = ({
     if (!newCode.trim() || !newDesc.trim()) return;
     onAddPredefined({ code: newCode.trim(), description: newDesc.trim() });
     setNewCode(''); setNewDesc('');
+  };
+
+  const handleAddHoliday = () => {
+    if (!newHolidayDate) return;
+    onAddHoliday({
+      date: newHolidayDate,
+      name: newHolidayName.trim() || 'Festività',
+      recurring: newHolidayRecurring,
+    });
+    setNewHolidayDate('');
+    setNewHolidayName('');
+  };
+
+  const sortedHolidays = useMemo(() => {
+    return [...customHolidays].sort((a, b) => a.date.localeCompare(b.date));
+  }, [customHolidays]);
+
+  const formatHolidayDate = (dateStr: string, recurring?: boolean) => {
+    const [year, month, day] = dateStr.split('-');
+    if (recurring) return `${day}/${month}`;
+    return `${day}/${month}/${year}`;
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,6 +170,106 @@ const SettingsManager: React.FC<SettingsManagerProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+
+        {/* Custom Holidays Section */}
+        <div className="bg-white rounded-[2rem] p-6 border border-slate-200 shadow-sm space-y-4">
+          <div 
+            className="flex items-center justify-between cursor-pointer group"
+            onClick={() => setIsHolidaysOpen(!isHolidaysOpen)}
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-sky-50 text-sky-600 rounded-xl group-hover:bg-sky-100 transition-colors"><Calendar size={20} /></div>
+              <div>
+                <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest">Festività Personalizzate</h3>
+                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter">
+                  {isHolidaysOpen 
+                    ? 'Giorni non lavorativi aggiuntivi (oltre alle festività nazionali)' 
+                    : `${customHolidays.length} ${customHolidays.length === 1 ? 'festività aggiunta' : 'festività aggiunte'}`}
+                </p>
+              </div>
+            </div>
+            <div className="text-slate-300 group-hover:text-sky-600 transition-colors">
+              {isHolidaysOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+            </div>
+          </div>
+
+          {isHolidaysOpen && (
+            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
+              <div className="bg-slate-50 p-4 rounded-3xl border border-slate-100 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                  <input 
+                    type="date" 
+                    value={newHolidayDate} 
+                    onChange={(e) => setNewHolidayDate(e.target.value)} 
+                    className="md:col-span-1 p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-sky-500" 
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Nome (es. Santo Patrono, Chiusura...)" 
+                    value={newHolidayName} 
+                    onChange={(e) => setNewHolidayName(e.target.value)} 
+                    className="md:col-span-2 p-2.5 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-sky-500" 
+                  />
+                  <button 
+                    type="button"
+                    onClick={handleAddHoliday} 
+                    disabled={!newHolidayDate} 
+                    className="md:col-span-1 py-2.5 bg-sky-600 text-white rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all hover:bg-sky-700 disabled:bg-slate-200 disabled:text-slate-400 shadow-lg shadow-sky-100 disabled:shadow-none"
+                  >
+                    <Plus size={14} /> Aggiungi
+                  </button>
+                </div>
+                <div className="flex items-center justify-between px-1">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input 
+                      type="checkbox" 
+                      checked={newHolidayRecurring} 
+                      onChange={(e) => setNewHolidayRecurring(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                    />
+                    <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight flex items-center gap-1">
+                      <Repeat size={12} className="text-sky-500" />
+                      Ripeti ogni anno (es. Santo Patrono)
+                    </span>
+                  </label>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase hidden sm:inline">
+                    Nazionali già incluse
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+                {sortedHolidays.map((h) => (
+                  <div key={h.id} className="flex items-center gap-3 p-4 bg-white border border-slate-100 rounded-2xl hover:border-slate-200 group transition-all">
+                    <div className="px-2.5 py-1 bg-sky-50 text-sky-700 rounded-lg text-[10px] font-black border border-sky-100 uppercase">
+                      {formatHolidayDate(h.date, h.recurring)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-slate-700 truncate">{h.name}</p>
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tight">
+                        {h.recurring ? 'Ricorrente ogni anno' : 'Solo questa data'}
+                      </p>
+                    </div>
+                    <button 
+                      type="button"
+                      onClick={() => onDeleteHoliday(h.id)} 
+                      className="p-2 text-slate-400 md:text-slate-200 hover:text-rose-500 md:opacity-0 md:group-hover:opacity-100 transition-all"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+                {sortedHolidays.length === 0 && (
+                  <div className="py-8 text-center border-2 border-dashed border-slate-100 rounded-2xl px-4">
+                    <Calendar className="mx-auto text-slate-200 mb-2" size={24} />
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Nessuna festività personalizzata</p>
+                    <p className="text-[9px] font-medium text-slate-400 mt-1">Le festività nazionali italiane sono già conteggiate automaticamente come non lavorative.</p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
